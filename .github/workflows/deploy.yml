@@ -1,0 +1,40 @@
+name: Build and Push to AWS ECR
+
+on:
+  push:
+    branches: [ "main" ]
+
+env:
+  AWS_REGION: us-east-1 # قم بتغييرها إذا كنت تستخدم منطقة أخرى
+  ECR_REPOSITORY: ahmed-webapp # اسم مستودع ECR الذي أنشأناه
+
+# هذه الجزئية حيوية جداً لعمل OIDC
+permissions:
+  id-token: write 
+  contents: read
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Configure AWS credentials via OIDC
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: arn:aws:iam::811565031854:role/GitHubActions-DevOpsProject-Role # ضع الـ ARN الخاص بالـ Role هنا
+        aws-region: ${{ env.AWS_REGION }}
+
+    - name: Login to Amazon ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@v2
+
+    - name: Build, tag, and push image to Amazon ECR
+      env:
+        ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        IMAGE_TAG: ${{ github.sha }} # استخدام الـ Commit Hash كـ Tag للصورة
+      run: |
+        docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+        docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+        echo "Image successfully pushed to ECR!"
